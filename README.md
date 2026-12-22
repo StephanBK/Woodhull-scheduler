@@ -11,6 +11,7 @@ One app for the INOVUES SWR installation on the 5th floor of Woodhull Hospital: 
 ## Files
 - `app/engine.py`: scheduling rules. No database. `check()` holds the rules that every saved plan must obey.
 - `app/store.py`: saves changes. One change is one revision, all or nothing.
+- `app/backup.py`: backups and restore.
 - `app/main.py`: web server.
 - `app/floor.json`: rooms, bays, panels, map positions and the first plan.
 - `web/`: the page (`index.html`, `app.js`) and offline support (`sw.js`).
@@ -26,6 +27,13 @@ One app for the INOVUES SWR installation on the 5th floor of Woodhull Hospital: 
 - `DATABASE_URL`: Postgres. Without it the app uses a local SQLite file.
 - `INOVUES_KEY`: key of the INOVUES link, 20 characters or more.
 - `TEST_COPY=1`: test copy with sample data and a date that you can change. Never set this on the live app.
+
+- `BACKUP_BUCKET`, `BACKUP_ENDPOINT`, `BACKUP_REGION`, `BACKUP_KEY_ID`, `BACKUP_SECRET`: storage for backups.
+
+## Backups
+The app saves a full copy to the storage bucket every day, and 30 minutes after a change. The INOVUES page shows the last one.
+If the database is empty at the start, the app restores the newest good backup by itself, with the same private links.
+By hand: `python -m app.backup list`, `now`, or `restore KEY --replace`.
 
 ## Run and test
 ```

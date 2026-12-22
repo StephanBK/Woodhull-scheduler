@@ -6,6 +6,7 @@ Woodhull floor scheduler: one server, one database, three private links.
   /inovues/<key>     the whole plan, limits, dates, history, undo
 """
 import logging
+import threading
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -17,7 +18,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError, OperationalError
 from sqlalchemy.exc import TimeoutError as PoolTimeout
 
-from app import store
+from app import backup, store
 from app.db import engine as db
 from app.engine import FLOOR, PlanError, check
 from app.migrate import apply_all
@@ -37,7 +38,11 @@ async def lifespan(app: FastAPI):
             if i == 9:
                 raise
             time.sleep(2)
+    stop = threading.Event()
+    if backup.on():
+        threading.Thread(target=backup.run_forever, args=(stop,), daemon=True).start()
     yield
+    stop.set()
 
 
 app = FastAPI(title="Woodhull floor scheduler", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
@@ -129,7 +134,8 @@ def floor(x_key: str | None = Header(default=None)):
 @app.get("/api/plan")
 def plan(x_key: str | None = Header(default=None), if_none_match: str | None = Header(default=None)):
     v = store.view(who(x_key))
-    links = "".join(k[-4:] for k in v["keys"].values()) if "keys" in v else ""
+    links = "".join(k[-4:] for k in v["keys"].values()) + str(v["backup"]["last"] or "")[8:27] if "keys" in v else ""
+    links = "".join(x for x in links if x.isalnum())
     tag = f'"{v["role"]}-{v["revision"]}-{v["date"]}-{links}"'
     if if_none_match and if_none_match.removeprefix("W/") == tag:
         return Response(status_code=304)
@@ -166,6 +172,21 @@ def export(x_key: str | None = Header(default=None)):
     if who(x_key) != "inovues":
         raise PermissionError
     return store.export()
+
+
+@app.post("/api/backup")
+def backup_now(x_key: str | None = Header(default=None)):
+    if who(x_key) != "inovues":
+        raise PermissionError
+    if not backup.on():
+        raise PlanError("The backup storage is not set up.")
+    try:
+        backup.make()
+    except DBAPIError:
+        raise
+    except Exception:
+        return fail(503, "The backup failed. The app tries again by itself every 5 minutes.")
+    return store.view("inovues")
 
 
 @app.get("/sw.js")

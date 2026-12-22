@@ -1,6 +1,6 @@
 // Keeps the page on the device, so that it opens without a connection.
 // The plan itself is kept by app.js. The server always comes first.
-const C = 'woodhull-v1';
+const C = 'woodhull-v2';
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(C).then(async c => { await c.add('/app.js'); const r = await fetch('/installer/page'); if (!r.ok) throw 0; await c.put('/page', r); })); });
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== C).map(x => caches.delete(x)))).then(() => clients.claim())));
 self.addEventListener('fetch', e => {

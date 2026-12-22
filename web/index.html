@@ -28,7 +28,7 @@ input{min-height:44px;padding:8px 12px;border:1.5px solid var(--wall);border-rad
 .map{background:#007a8b;color:#fff}.map .w{padding-block:14px}.mapbar{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;justify-content:space-between;font-size:15px}
 .mapbar button{border-color:#fff;min-height:40px;padding:6px 14px}.keys{display:flex;flex-wrap:wrap;gap:4px 16px}.keys i{display:inline-block;width:16px;height:16px;border-radius:3px;margin-right:6px;vertical-align:-2px}
 #map{display:block;width:100%;height:clamp(250px,40vw,430px);margin-top:8px}
-#map .rm{cursor:pointer}#map .rm:focus-visible rect{stroke:#ffd400;stroke-width:2.5}#map text,#pmap text{font-family:Overpass,Arial,sans-serif;font-weight:700;text-anchor:middle;dominant-baseline:central;pointer-events:none}
+.nearwrap{overflow-x:auto;margin-top:8px}#near{display:block}#near .rm,#map .rm{cursor:pointer}#map .rm:focus-visible rect{stroke:#ffd400;stroke-width:2.5}#map text,#near text,#pmap text,#pnear text{font-family:Overpass,Arial,sans-serif;font-weight:700;text-anchor:middle;dominant-baseline:central;pointer-events:none}
 .cols{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:36px;padding-block:28px 48px}@media(max-width:860px){.cols{grid-template-columns:minmax(0,1fr)}}
 .row{display:grid;grid-template-columns:104px minmax(0,1fr) auto;gap:4px 14px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
 .row>b{font-size:21px;font-weight:800}.row small{display:block;color:var(--mut);font-size:14px}.row.is b,.row.is span{text-decoration:line-through;color:var(--mut)}
@@ -70,7 +70,7 @@ dialog{border:0;border-radius:10px;padding:0;width:min(560px,calc(100vw - 20px))
 <main id="main" hidden>
 <section id="days-sec"><div class="w"><div class="head"><div><h1 id="ttl"></h1><p id="sub" class="mut" style="margin-top:8px"></p></div><div class="act" id="act"></div></div><div class="strip" id="strip"></div></div></section>
 <div class="w" id="lead"></div>
-<section class="map" id="mapsec"><div class="w"><div class="mapbar"><div class="keys" id="keys"></div><button id="zoom">Show whole floor</button></div><svg id="map" role="group" aria-label="5th floor map"></svg></div></section>
+<section class="map" id="mapsec"><div class="w"><div class="mapbar"><div class="keys" id="keys"></div><button id="zoom">Show whole floor</button></div><svg id="map" role="group" aria-label="5th floor map"></svg><div id="nearbox" hidden><h2 style="font-size:18px;margin-top:14px">Close-up</h2><div class="nearwrap"><svg id="near" role="group" aria-label="Close-up"></svg></div></div></div></section>
 <div class="w cols" id="cols"></div>
 </main>
 <section id="printsec" class="paperbg" hidden><div class="w noprint" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:16px"><button class="go" id="pgo">Print</button><button id="pback">Back to the day</button></div><div class="paper" id="paper"></div></section>

@@ -21,6 +21,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
+from app import backup
 from app.db import engine as db
 from app.engine import (BAYS, ROOM_BAYS, ROOMS, TOTAL, Plan, PlanError, check,
                         moves, new_state, panels)
@@ -47,6 +48,10 @@ def site_day(state: dict) -> date:
 
 # ---------------------------------------------------------------- start
 def init() -> None:
+    with db().connect() as c:
+        empty = c.execute(text("SELECT COUNT(*) FROM plan_state")).scalar() == 0
+    if empty and backup.on():
+        backup.restore_newest()
     first = new_state()
     if TEST_COPY:
         first.update(start="2027-01-11", pretend="2027-01-13")
@@ -464,6 +469,7 @@ def view(role: str) -> dict:
         out["log"] = log[:60]
     if role == "inovues":
         out["keys"] = keys()
+        out["backup"] = {"on": backup.on(), "last": backup.last(), "error": backup.last_error}
     return out
 
 
