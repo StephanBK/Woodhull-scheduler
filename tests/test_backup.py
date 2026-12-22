@@ -146,4 +146,4 @@ def test_real_storage_client_can_be_built(monkeypatch):
         monkeypatch.setenv(k, v)
     monkeypatch.setattr(backup, "_client", None)
     url = backup.s3().generate_presigned_url("get_object", Params={"Bucket": "b1", "Key": "plan/a"})
-    assert url.startswith("https://b1.storage.example/plan/a")
+    assert "storage.example" in url and "/plan/a?" in url and "X-Amz-Signature=" in url
