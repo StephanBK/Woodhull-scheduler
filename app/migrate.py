@@ -149,6 +149,18 @@ def applied_set() -> set[str]:
 
 
 def apply_all() -> list[str]:
+    """Apply new migrations. Two servers that start together take turns."""
+    if engine().dialect.name != "postgresql":
+        return _apply_all()
+    with engine().connect() as lock:
+        lock.execute(text("SELECT pg_advisory_lock(805501)"))
+        try:
+            return _apply_all()
+        finally:
+            lock.execute(text("SELECT pg_advisory_unlock(805501)"))
+
+
+def _apply_all() -> list[str]:
     ensure_migrations_table()
     done = applied_set()
     dialect = engine().dialect.name

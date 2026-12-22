@@ -31,7 +31,13 @@ _engine: Engine | None = None
 def engine() -> Engine:
     global _engine
     if _engine is None:
-        _engine = create_engine(get_database_url(), future=True, pool_pre_ping=True)
+        url = get_database_url()
+        opts = {}
+        if url.startswith("postgresql"):
+            # Never wait forever: 5 s to connect, 10 s for one statement.
+            opts = {"pool_size": 8, "max_overflow": 8, "pool_timeout": 8, "pool_recycle": 900,
+                    "connect_args": {"connect_timeout": 5, "options": "-c statement_timeout=10000 -c lock_timeout=8000"}}
+        _engine = create_engine(url, future=True, pool_pre_ping=True, **opts)
     return _engine
 
 

@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Woodhull 5th floor</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;700;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0d1213);--ink:light-dark(#0c1011,#f1f6f6);--mut:light-dark(#54605f,#a5b4b4);--line:light-dark(#d9dfdf,#2b3638);--soft:light-dark(#eef5f5,#172123);--teal:#007a8b;--tealt:light-dark(#006a79,#5fd0df);--red:light-dark(#c93316,#ff7a5c);--floor:light-dark(#fff,#132022);--wall:light-dark(#9fb1b2,#4a6165);--on:light-dark(#0c1011,#f1f6f6);--onx:light-dark(#fff,#0c1011)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Overpass,"Segoe UI",Arial,sans-serif;overflow-x:clip}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(30px,5vw,46px);line-height:1.05;font-weight:800;letter-spacing:-.01em}h2{font-size:22px;font-weight:800;line-height:1.15}
+.w{max-width:1240px;margin:0 auto;padding-inline:max(16px,3vw)}.mut{color:var(--mut)}
+button,input{font:inherit;color:inherit}button{min-height:44px;padding:8px 16px;border:1.5px solid var(--ink);background:none;border-radius:6px;font-weight:700;cursor:pointer}
+button.go{background:var(--teal);border-color:var(--teal);color:#fff}button.red{border-color:var(--red);color:var(--red)}button:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:3px solid var(--tealt);outline-offset:2px}
+input{min-height:44px;padding:8px 12px;border:1.5px solid var(--wall);border-radius:6px;background:var(--bg);font-size:16px}
+.scroll{overflow-x:auto}[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.top{background:#0c1011;color:#fff}.top .w{display:flex;flex-wrap:wrap;gap:6px 24px;align-items:center;padding-block:10px}
+.top b{font-size:18px;font-weight:800;margin-right:auto}.tabs{display:flex;gap:4px}
+.tabs button{border:0;color:#fff;padding-inline:14px}.tabs button[aria-pressed=true]{background:#fff;color:#0c1011}
+.demo{background:#ffd400;color:#0c1011;font-size:14px}.demo button{border-color:#0c1011}.demo .w{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;padding-block:6px}.demo button{min-height:36px;padding:4px 12px;font-size:14px}
+.head{display:flex;flex-wrap:wrap;gap:14px 24px;align-items:end;justify-content:space-between;padding-block:24px 16px}
+.act{display:flex;flex-wrap:wrap;gap:8px}
+.strip{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x proximity;padding-block:4px 16px}
+.strip button{flex:none;scroll-snap-align:start;min-width:104px;text-align:left;border:1.5px solid var(--line);line-height:1.25;padding:10px 12px;font-weight:600}
+.strip button b{display:block;font-size:18px;font-weight:800}.strip button small{font-size:14px;color:var(--mut)}
+.strip button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}.strip button[aria-pressed=true] small{color:inherit}
+.map{background:#007a8b;color:#fff}.map .w{padding-block:14px}.mapbar{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;justify-content:space-between;font-size:15px}
+.mapbar button{border-color:#fff;min-height:40px;padding:6px 14px}.keys{display:flex;flex-wrap:wrap;gap:4px 16px}.keys i{display:inline-block;width:16px;height:16px;border-radius:3px;margin-right:6px;vertical-align:-2px}
+#map{display:block;width:100%;height:clamp(250px,40vw,430px);margin-top:8px}
+#map .rm{cursor:pointer}#map .rm:focus-visible rect{stroke:#ffd400;stroke-width:2.5}#map text,#pmap text{font-family:Overpass,Arial,sans-serif;font-weight:700;text-anchor:middle;dominant-baseline:central;pointer-events:none}
+.cols{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:36px;padding-block:28px 48px}@media(max-width:860px){.cols{grid-template-columns:minmax(0,1fr)}}
+.row{display:grid;grid-template-columns:104px minmax(0,1fr) auto;gap:4px 14px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.row>b{font-size:21px;font-weight:800}.row small{display:block;color:var(--mut);font-size:14px}.row.is b,.row.is span{text-decoration:line-through;color:var(--mut)}
+@media(max-width:460px){.row{grid-template-columns:84px minmax(0,1fr) auto;gap:4px 10px}.row button{padding-inline:12px}}
+.stop{border-top:2px solid var(--ink);padding:16px 0 20px;display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:6px 14px}.stop .n{width:40px;height:40px;border-radius:50%;background:var(--ink);color:var(--bg);display:grid;place-items:center;font-weight:800;font-size:19px}
+.stop h3{font-size:22px;line-height:1.15;font-weight:800}.stop .q{font-size:22px;font-weight:800;text-align:right}.stop .q small{display:block;font-size:14px;font-weight:600;color:var(--mut)}.stop .x{grid-column:2/-1;display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.stop.done h3{text-decoration:line-through;color:var(--mut)}.stop.done .n{background:var(--teal);color:#fff}
+.bring{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px;margin-top:14px}.bring div{background:var(--soft);border-radius:6px;padding:10px 12px}.bring b{display:block;font-size:34px;line-height:1;font-weight:800;margin-top:4px}.bring span{font-weight:700;color:var(--tealt)}
+.note{background:var(--soft);border-radius:6px;padding:14px 16px;margin-top:14px}
+.big{display:flex;flex-wrap:wrap;gap:8px 36px;padding-bottom:22px}.big div b{display:block;font-size:34px;line-height:1.1;font-weight:800}
+.pl{display:grid;grid-template-columns:118px minmax(0,1fr) 78px;gap:2px 14px;padding:9px 0;border-top:1px solid var(--line);align-items:center;width:100%;text-align:left;border-radius:0;border-inline:0;border-bottom:0;font-weight:400;min-height:44px}
+.pl .bar{height:14px;background:var(--soft);border-radius:3px;position:relative;overflow:hidden}.pl .bar i{position:absolute;inset:0 auto 0 0;background:var(--teal)}.pl.t .bar i{background:var(--ink)}.pl small{grid-column:2;color:var(--mut);font-size:14px}.pl b{font-weight:800}.pl .r{text-align:right;font-weight:700}
+.caps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-top:10px}.caps input{width:100%;padding-inline:8px}.caps label,.f label{font-size:14px;font-weight:600;display:block}
+.log{border-top:1px solid var(--line);padding:12px 0}.log small{color:var(--mut);font-size:14px;display:block}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 20px;border-radius:6px;font-weight:700;max-width:92vw;z-index:9}
+dialog{border:0;border-radius:10px;padding:0;width:min(560px,calc(100vw - 20px));max-height:92vh;background:var(--bg);color:var(--ink);box-shadow:0 20px 60px #0008}dialog::backdrop{background:#0009}
+.dh{background:var(--teal);color:#fff;padding:16px 20px;display:flex;justify-content:space-between;gap:12px;align-items:start}.dh h2{font-size:26px}.dh button{border-color:#fff}
+.db{padding:16px 20px 20px;display:grid;gap:16px}.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.chips button{font-size:15px;padding:6px 10px;border-color:var(--wall);font-weight:600}.chips button[aria-pressed=true]{background:var(--red);border-color:var(--red);color:var(--bg)}
+.opt{display:block;width:100%;text-align:left;font-weight:400;border-color:var(--wall);margin-top:8px;padding:12px 14px}.opt b{font-weight:800;display:block;font-size:17px}.opt[aria-pressed=true]{border:3px solid var(--teal);padding:10.5px 12.5px}
+.paperbg{background:var(--soft);padding:24px 0 48px}.paper{background:#fff;color:#000;color-scheme:light;max-width:816px;margin:0 auto;padding:36px 40px;font-size:14px;line-height:1.3}
+.paper h1{font-size:30px}.paper table{border-collapse:collapse;width:100%;margin-top:6px}.paper th,.paper td{border:1px solid #000;padding:5px 6px;text-align:center}.paper td.l,.paper th.l{text-align:left}.paper .tot td{font-weight:800;font-size:18px;background:#e8e8e8}.paper h2{font-size:18px;margin-top:16px}.paper svg{width:100%;height:210px;margin-top:6px;border:1px solid #000}.paper .chk{width:20px;height:20px;border:2px solid #000;display:inline-block}
+.paper .ln{border-bottom:1px solid #000;height:26px}.paper.many{font-size:12.5px;line-height:1.2}.paper.many td,.paper.many th{padding:3px 5px}
+@page{size:letter;margin:.4in}
+@media print{.top,.demo,.noprint{display:none!important}.paperbg{background:none;padding:0}.paper{max-width:none;padding:0 2px}body{background:#fff}}
+.stat{font-size:14px;display:flex;align-items:center;gap:8px}.stat i{width:10px;height:10px;border-radius:50%;background:#35d07f;flex:none}.stat.bad i{background:#ff7a5c}
+.warnbar{background:var(--red);color:var(--bg);font-weight:700}.warnbar .w{padding-block:10px}
+.open{border:2px solid var(--red);border-radius:8px;padding:14px 16px;margin-bottom:22px}.open .row{border-color:var(--line)}
+.tag{display:inline-block;background:var(--teal);color:#fff;border-radius:4px;padding:1px 8px;font-size:13px;font-weight:700;margin-left:6px;vertical-align:2px}
+.next{background:var(--soft);border-radius:8px;padding:16px 18px;margin-bottom:26px}.ng{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:4px 28px;margin-top:12px}.ng .stop{align-content:start}.next .n{background:#ffd400;color:#0c1011}
+.stop .p2{margin-top:6px}.links{display:grid;gap:10px;margin-top:12px}.links div{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center;border-top:1px solid var(--line);padding-top:10px}.links code{font-size:13px;grid-column:1/-1;overflow-wrap:anywhere;color:var(--mut)}
+.load{padding:18vh 20px;text-align:center;font-size:20px;font-weight:700}
+@media(max-width:460px){.act,.act button{width:100%}}
+
+</style></head><body>
+<header class="top"><div class="w"><b>Woodhull 5th floor</b><span class="stat" id="stat" role="status"><i></i><span id="stattext">Loading</span></span></div></header>
+<div class="demo" id="demo" hidden><div class="w"><span><b>Test copy.</b> Changes here do not touch the real plan. Pretend today is <b id="demoday"></b></span><button id="dprev">Day before</button><button id="dnext">Next day</button></div></div>
+<div class="warnbar" id="warn" role="alert" hidden><div class="w" id="warntext"></div></div>
+<div class="load" id="load">Loading the plan</div>
+<main id="main" hidden>
+<section id="days-sec"><div class="w"><div class="head"><div><h1 id="ttl"></h1><p id="sub" class="mut" style="margin-top:8px"></p></div><div class="act" id="act"></div></div><div class="strip" id="strip"></div></div></section>
+<div class="w" id="lead"></div>
+<section class="map" id="mapsec"><div class="w"><div class="mapbar"><div class="keys" id="keys"></div><button id="zoom">Show whole floor</button></div><svg id="map" role="group" aria-label="5th floor map"></svg></div></section>
+<div class="w cols" id="cols"></div>
+</main>
+<section id="printsec" class="paperbg" hidden><div class="w noprint" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:16px"><button class="go" id="pgo">Print</button><button id="pback">Back to the day</button></div><div class="paper" id="paper"></div></section>
+<dialog id="dlg"></dialog><div class="toast" id="toast" role="status" hidden></div>
+<noscript><p style="padding:24px">This page needs JavaScript.</p></noscript>
+<script src="/app.js"></script>
+</body></html>
