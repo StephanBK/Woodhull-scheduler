@@ -137,3 +137,13 @@ def test_app_without_start_date(client, do, plan, monkeypatch):
     later = d + timedelta(days=14)
     p = do("inovues", "start", date=later.isoformat())             # moved, the block stays on its date
     assert p["dates"][0] == later.isoformat() and len(p["blocks"]) == 1
+
+
+def test_real_storage_client_can_be_built(monkeypatch):
+    """Uses the installed library, not the copy in memory. Makes a signed address, no network."""
+    for k, v in {"BACKUP_BUCKET": "b1", "BACKUP_ENDPOINT": "https://storage.example", "BACKUP_REGION": "auto",
+                 "BACKUP_KEY_ID": "x", "BACKUP_SECRET": "y"}.items():
+        monkeypatch.setenv(k, v)
+    monkeypatch.setattr(backup, "_client", None)
+    url = backup.s3().generate_presigned_url("get_object", Params={"Bucket": "b1", "Key": "plan/a"})
+    assert url.startswith("https://b1.storage.example/plan/a")

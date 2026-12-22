@@ -45,7 +45,7 @@ def s3():
             "s3", endpoint_url=e["BACKUP_ENDPOINT"], region_name=e.get("BACKUP_REGION") or "auto",
             aws_access_key_id=e["BACKUP_KEY_ID"], aws_secret_access_key=e["BACKUP_SECRET"],
             config=Config(connect_timeout=5, read_timeout=20, retries={"max_attempts": 3, "mode": "standard"},
-                          request_checksum_calculation="when_required", response_checksum_validation="when_required"))
+                          s3={"addressing_style": "virtual"}))
     return _client
 
 
