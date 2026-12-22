@@ -204,7 +204,17 @@ def test_database_failure_changes_nothing(client, do, monkeypatch):
 
 
 @pytest.mark.parametrize("seed", range(12))
-def test_random_project_from_start_to_end(do, plan, seed):
+def test_random_project_with_dates(do, plan, seed):
+    play(do, plan, seed)
+
+
+@pytest.mark.days
+@pytest.mark.parametrize("seed", range(12))
+def test_random_project_with_day_numbers(do, plan, seed):
+    play(do, plan, seed)
+
+
+def play(do, plan, seed):
     """Play the full project with random events. Every saved plan must be correct."""
     rnd, p = random.Random(seed), plan()
     d = date.fromisoformat(p["date"])
@@ -262,3 +272,86 @@ def test_restart_keeps_everything(client, do):
     a, k = valid(), store.keys()
     store.init()
     assert valid() == a and store.keys() == k
+
+
+@pytest.mark.days
+def test_day_numbers_work_like_dates(client, do, plan):
+    p = plan("hospital")
+    assert p["start"] is None and p["today"] == 3 and p["started"]
+    d5 = p["dates"][4]
+    room = BAYS[next(b for b, d in p["plan"].items() if d == 5)]["r"][0]
+    o = client.post("/api/options", headers={"X-Key": client.k["hospital"]}, json={"room": room, "dates": [d5]}).json()
+    assert len(o) == 3
+    do("hospital", "block", room=room, dates=[d5], option=o[0]["id"])
+    assert "Day 5" in plan()["log"][0]["note"]
+    do("inovues", "dayoff", 409, date="2027-01-18", off=True)
+    valid()
+
+
+@pytest.mark.days
+def test_start_date_turns_days_into_dates_and_back(do, plan):
+    do("inovues", "reset")
+    # before the first finished work
+    rev, s = store.read()
+    for b in list(s["done"]):
+        do("inovues", "undone", bay=b)
+    p = do("inovues", "pretend", date="1999-12-31")
+    assert not p["started"] and p["today"] == 1
+    days = [p["dates"][i] for i in (3, 5, 9)]
+    p = do("hospital", "block", room="RM-23", dates=days)
+    p = do("hospital", "block", room="RM-66", frm=p["dates"][7])
+    before = p["plan"]
+    p = do("inovues", "start", date="2027-03-01")
+    want = [p["dates"][i] for i in (3, 5, 9)]
+    assert want == ["2027-03-04", "2027-03-08", "2027-03-12"]
+    assert p["blocks"][0]["dates"] == want and p["blocks"][1]["from"] == p["dates"][7]
+    assert p["plan"] == before and not p["started"]
+    p = do("inovues", "undo")
+    assert p["start"] is None and p["blocks"][0]["dates"] == days
+    p = do("inovues", "start", date="2027-03-01")
+    p = do("inovues", "start", date="2027-03-08")                    # moved: real dates stay
+    assert p["blocks"][0]["dates"] == want
+    p = do("inovues", "start", date=None)                            # days again
+    assert p["start"] is None and p["blocks"][0]["dates"] == [p["dates"][i] for i in (0, 4)]
+    valid()
+
+
+@pytest.mark.days
+def test_restore_a_day_plan_after_the_date_is_fixed(do, plan):
+    p = plan()
+    for b in list(p["done"]):
+        do("inovues", "undone", bay=b)
+    do("inovues", "pretend", date="1999-12-31")
+    p = do("hospital", "block", room="RM-66", dates=[p["dates"][9]])
+    r = p["saved"]
+    p = do("inovues", "start", date="2027-03-01")
+    p = do("inovues", "pretend", date="2027-03-01")
+    do("installer", "done", bay=today_bays(p)[0])
+    do("hospital", "release", id=p["blocks"][0]["id"])
+    p = do("inovues", "restore", revision=r)
+    assert p["start"] == "2027-03-01" and p["blocks"][0]["dates"] == ["2027-03-12"]
+    valid()
+
+
+@pytest.mark.days
+def test_showcase_and_reset(client, do, plan):
+    k = store.keys()["showcase"]
+    j = client.get("/api/showcase", headers={"X-Key": k}).json()
+    assert set(j) == set(store.ROLES)
+    assert client.get("/api/plan", headers={"X-Key": k}).status_code == 401
+    assert client.get("/api/showcase", headers={"X-Key": client.k["hospital"]}).status_code == 401
+    assert "showcase" not in plan()["keys"]
+    first = plan()
+    do("hospital", "block", room="RM-23", dates=[first["date"]])
+    p = do("hospital", "reset")
+    assert p["plan"] == first["plan"] and not p["blocks"] and set(p["done"]) == set(first["done"])
+    do("inovues", "undo", 409)
+
+
+def test_live_app_has_no_test_functions(client, do, monkeypatch):
+    k = store.keys()["showcase"]
+    monkeypatch.setattr(store, "TEST_COPY", False)
+    do("inovues", "reset", 409)
+    do("inovues", "pretend", 409, date="2027-01-20")
+    assert client.get("/showcase/x").status_code == 404
+    assert client.get("/api/showcase", headers={"X-Key": k}).status_code == 401

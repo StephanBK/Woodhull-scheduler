@@ -114,8 +114,8 @@ def test_restore_by_hand(client, do, storage):
     assert store.read() == first
 
 
-def test_app_without_start_date(client, do, plan, monkeypatch):
-    """The start date is not known yet. All pages work, and the date can be set and changed later."""
+def test_new_live_app_without_start_date(client, do, plan, monkeypatch):
+    """The live app starts empty: no date, nothing finished. Rooms can be blocked by day number."""
     monkeypatch.setattr(store, "TEST_COPY", False)
     with engine().begin() as c:
         c.execute(text("DELETE FROM plan_state"))
@@ -123,20 +123,15 @@ def test_app_without_start_date(client, do, plan, monkeypatch):
     store.init()
     for r in store.ROLES:
         p = plan(r)
-        assert p["start"] is None and p["dates"] == [] and not p["started"] and not p["open"]
-    do("hospital", "block", 409, room="RM-23", dates=["2027-03-03"])
+        assert p["start"] is None and not p["started"] and not p["open"] and not p["done"] and p["today"] == 1
     do("installer", "pull", 409, bay="15")
-    today = store.site_day({})
-    d = today + timedelta(days=30)
+    p = do("hospital", "block", room="RM-23", dates=[p["dates"][2]])
+    assert p["plan"]["15"] != 3
+    d = store.real_day() + timedelta(days=30)
     while d.weekday() > 4:
         d += timedelta(days=1)
     p = do("inovues", "start", date=d.isoformat())
-    assert p["dates"][0] == d.isoformat() and not p["started"]
-    p = do("hospital", "block", room="RM-23", dates=[p["dates"][2]])
-    assert p["plan"]["15"] != 3
-    later = d + timedelta(days=14)
-    p = do("inovues", "start", date=later.isoformat())             # moved, the block stays on its date
-    assert p["dates"][0] == later.isoformat() and len(p["blocks"]) == 1
+    assert p["dates"][0] == d.isoformat() and not p["started"] and p["blocks"][0]["dates"] == [p["dates"][2]]
 
 
 def test_real_storage_client_can_be_built(monkeypatch):

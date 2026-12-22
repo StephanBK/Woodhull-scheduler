@@ -54,7 +54,7 @@ async def headers(req: Request, call_next):
     r.headers["X-Robots-Tag"] = "noindex, nofollow"
     r.headers["Referrer-Policy"] = "no-referrer"
     r.headers["X-Content-Type-Options"] = "nosniff"
-    r.headers["X-Frame-Options"] = "DENY"
+    r.headers["X-Frame-Options"] = "SAMEORIGIN"           # the showcase shows the pages in frames
     if req.url.path.startswith("/api/"):
         r.headers["Cache-Control"] = "no-store"
     return r
@@ -89,7 +89,7 @@ async def db_down(_, e):
 
 def who(key: str | None) -> str:
     role = store.role_of(key or "")
-    if not role:
+    if role not in store.ROLES:
         raise BadKey
     return role
 
@@ -197,6 +197,21 @@ def sw():
 @app.get("/app.js")
 def js():
     return FileResponse(WEB / "app.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/showcase/{key}")
+def showcase(key: str):
+    """All three screens on one page. Only in the test copy."""
+    if not store.TEST_COPY:
+        return HTMLResponse("Not found", 404)
+    return FileResponse(WEB / "showcase.html", headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/api/showcase")
+def showcase_links(x_key: str | None = Header(default=None)):
+    if not store.TEST_COPY or store.role_of(x_key or "") != "showcase":
+        raise BadKey
+    return {r: k for r, k in store.keys().items() if r in store.ROLES}
 
 
 @app.get("/{role}/{key}")

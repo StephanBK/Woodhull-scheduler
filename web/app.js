@@ -9,6 +9,7 @@ const put = (k, v) => { try { localStorage.setItem(mem(k), JSON.stringify(v)) } 
 const uid = () => [...crypto.getRandomValues(new Uint8Array(16))].map(x => x.toString(16).padStart(2, '0')).join('');
 const types = ['S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'S7', 'S8', 'S9', 'S10'], LX = { 1: 1194, 2: 803.5, 3: 415.5 };
 let F = get('floor'), S = get('plan'), R, B, bays, roomBays, seen = get('seen'), online = true, busy = 0;
+let lastToday = 0; const framed = self !== top;                       // shown inside the showcase page
 let day = null, whole = false, print = false, q = '', showNext = false, D = null, queue = get('queue') || [], sending = false, etag = '';
 
 // ---------- talking to the server
@@ -70,8 +71,8 @@ const A = () => S.plan, on = d => bays.filter(b => A()[b] === d), load = d => on
 const cap = d => S.caps[Math.min(4, Math.floor((d - 1) / 5))];
 const isDone = b => { const x = queue.find(x => x.args.bay === b); return x ? x.op === 'done' : b in S.done };
 const dt = iso => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d) };
-const fd = (iso, o = { weekday: 'short', month: 'short', day: 'numeric' }) => dt(iso).toLocaleDateString('en-US', o);
-const fmt = (n, o) => S.dates[n - 1] ? fd(S.dates[n - 1], o) : 'Day ' + n;
+const fd = (iso, o = { weekday: 'short', month: 'short', day: 'numeric' }) => iso < '2010' ? 'Day ' + (S.dates.indexOf(iso) + 1 || '') : dt(iso).toLocaleDateString('en-US', o);
+const fmt = (n, o) => S.start && S.dates[n - 1] ? fd(S.dates[n - 1], o) : 'Day ' + n;      // no start date yet: Day 1, Day 2
 const LONG = { weekday: 'long', month: 'long', day: 'numeric' }, long = n => fmt(n, LONG), when = n => n ? fmt(n) : 'the waiting list';
 const isToday = n => S.started && S.workday && n === S.today;
 const hits = (r, d) => { const i = S.dates[d - 1]; return i && S.blocks.some(x => x.room === r && (x.dates.includes(i) || (x.from && i >= x.from))) };
@@ -138,9 +139,9 @@ const allDone = () => on(S.today).length > 0 && on(S.today).every(isDone);
 
 // ---------- screens
 function render() {
-  if (!S || !F) return; const L = last(); day = Math.max(1, Math.min(day ?? S.today, L)); $('load').hidden = true; $('demo').hidden = !S.test; $('demoday').textContent = fd(S.date, LONG);
+  if (!S || !F) return; const L = last(); if (framed && lastToday !== S.today) { lastToday = S.today; day = null } day = Math.max(1, Math.min(day ?? S.today, L)); $('load').hidden = true; $('demo').hidden = !S.test || framed; $('demoday').textContent = fd(S.date, LONG);
   $('main').hidden = print; $('printsec').hidden = !print; status(); if (print) return paper();
-  const st = $('strip'), sl = st.scrollLeft; st.innerHTML = Array.from({ length: L }, (_, i) => i + 1).filter(n => view === 'inovues' || n >= S.today || n === day).map(n => `<button data-day="${n}" aria-pressed="${n === day}"><small>${isToday(n) ? 'Today' : S.dates.length ? fmt(n, { weekday: 'long' }) : 'Work day'}</small><b>${S.dates.length ? fmt(n, { month: 'short', day: 'numeric' }) : n}</b><small>${on(n).length ? (view === 'hospital' ? pl(dayRooms(n).length, 'room') : pl(load(n), 'panel')) : 'No work'}</small></button>`).join(''); st.scrollLeft = sl;
+  const st = $('strip'), sl = st.scrollLeft; st.innerHTML = Array.from({ length: L }, (_, i) => i + 1).filter(n => view === 'inovues' || n >= S.today || n === day).map(n => `<button data-day="${n}" aria-pressed="${n === day}"><small>${isToday(n) ? 'Today' : S.start ? fmt(n, { weekday: 'long' }) : n < S.today ? 'Over' : 'Work day'}</small><b>${fmt(n, { month: 'short', day: 'numeric' })}</b><small>${on(n).length ? (view === 'hospital' ? pl(dayRooms(n).length, 'room') : pl(load(n), 'panel')) : 'No work'}</small></button>`).join(''); st.scrollLeft = sl;
   const nx = nextOn();
   $('keys').innerHTML = [['var(--on)', view === 'hospital' ? 'Crew works here' : 'Work this day'], ...(nx.length ? [['#ffd400', 'Next rooms']] : []), ['repeating-linear-gradient(45deg,#c93316 0 3px,#fff 3px 6px)', 'Blocked'], ['#7cc4cd', 'Finished'], ['var(--floor)', 'Other rooms']].map(k => `<span><i style="background:${k[0]}"></i>${k[1]}</span>`).join('');
   $('zoom').textContent = whole ? 'Zoom to this day' : 'Show whole floor';
@@ -158,16 +159,16 @@ function maps(nx) {
 const title = n => isToday(n) ? 'Today, ' + fmt(n, { month: 'long', day: 'numeric' }) : long(n);
 function hospital() {
   const rs = dayRooms(day), extra = new Set(on(day).filter(b => S.pulled[b] && isToday(day)).flatMap(b => B[b].r)); $('lead').innerHTML = ''; $('act').innerHTML = '';
-  $('ttl').textContent = title(day); $('sub').textContent = !S.start ? 'The start date is not set yet. This is the planned order.' : rs.length ? `The crew works in ${pl(rs.length, 'room')}. Tap a room to block it.` : 'No work is planned on this day.';
-  $('cols').innerHTML = `<div><h2>Rooms for this day</h2><div style="margin-top:12px">${rs.map(r => { const dn = dayDone(r, day), more = dn ? roomDays(r) : []; return `<div class="row ${dn ? 'is' : ''}"><b>${esc(rn(r))}</b><span>${esc(rfull(r) || ' ')}${extra.has(r) ? '<em class="tag" style="font-style:normal">Added today</em>' : ''}</span>${dn ? `<small style="text-align:right">Finished${more.length ? '<br>More work ' + more.map(n => fmt(n)).join(', ') : ''}</small>` : S.start ? `<button data-block="${r}" data-d="${day}">Block</button>` : ''}</div>` }).join('') || '<p class="mut">Select another day.</p>'}</div></div>
-  <div>${S.start ? `<h2>Block a room in advance</h2><input id="find" autocomplete="off" placeholder="Room number or name" aria-label="Find a room" style="width:100%;margin-top:12px" value="${esc(q)}"><div id="found"></div>` : ''}
+  $('ttl').textContent = title(day) + (S.start ? '' : ` of ${last()}`); $('sub').textContent = rs.length ? `The crew works in ${pl(rs.length, 'room')}. Tap a room to block it.` : 'No work is planned on this day.';
+  $('cols').innerHTML = `<div><h2>Rooms for this day</h2><div style="margin-top:12px">${rs.map(r => { const dn = dayDone(r, day), more = dn ? roomDays(r) : []; return `<div class="row ${dn ? 'is' : ''}"><b>${esc(rn(r))}</b><span>${esc(rfull(r) || ' ')}${extra.has(r) ? '<em class="tag" style="font-style:normal">Added today</em>' : ''}</span>${dn ? `<small style="text-align:right">Finished${more.length ? '<br>More work ' + more.map(n => fmt(n)).join(', ') : ''}</small>` : `<button data-block="${r}" data-d="${day}">Block</button>`}</div>` }).join('') || '<p class="mut">Select another day.</p>'}</div></div>
+  <div><h2>Block a room in advance</h2><input id="find" autocomplete="off" placeholder="Room number or name" aria-label="Find a room" style="width:100%;margin-top:12px" value="${esc(q)}"><div id="found"></div>
   <h2 style="margin-top:32px">Blocked rooms</h2><div style="margin-top:12px">${S.blocks.filter(x => x.from || x.dates.some(d => d >= S.date)).map(x => `<div class="row"><b>${esc(rn(x.room))}</b><span>${esc(blockText(x))}<small>Work planned: ${roomDays(x.room).map(d => fmt(d)).join(', ') || (roomDone(x.room) ? 'finished' : 'waits for release')}</small></span><button data-free="${x.id}">Release</button></div>`).join('') || '<p class="mut">No rooms are blocked.</p>'}</div></div>`; found();
 }
 function found() { const e = $('found'); if (!e) return; const t = q.trim().toLowerCase(); e.innerHTML = !t ? '' : Object.keys(R).filter(r => (r + ' ' + r.replace('-', ' ') + ' ' + R[r][4] + ' ' + R[r][5]).toLowerCase().includes(t)).slice(0, 8).map(r => { const d = roomDays(r); return `<div class="row"><b>${esc(rn(r))}</b><span>${esc(rfull(r) || ' ')}<small>${d.length ? 'Planned ' + d.map(n => fmt(n)).join(', ') : roomDone(r) ? 'Finished' : 'Waits for release'}</small></span>${d.length ? `<button data-block="${r}" data-d="${d[0]}">Block</button>` : ''}</div>` }).join('') || '<p class="mut" style="margin-top:12px">No room found.</p>' }
 const stop = (b, n, btn, cls = '', tag = '') => `<div class="stop ${cls}"><span class="n">${n}</span><div><h3>${B[b].r.join(', ')}${tag}</h3><p class="mut">Bay ${b}. ${esc(about(b))}</p></div><div class="q">${B[b].q}<small>panels</small></div><div class="x"><span style="flex:1 1 100%">${plist(B[b].p)}</span>${btn}</div></div>`;
 function installer() {
   const bs = route(on(day)), t = sum(bs), now = isToday(day), nx = nextOn(), fin = allDone(), canNext = now && S.next.length;
-  $('ttl').textContent = (now ? 'Today: ' : '') + (bs.length ? `${pl(load(day), 'panel')}, ${pl(bs.length, 'stop')}` : 'No work on this day'); $('sub').textContent = (S.dates.length ? `${long(day)}, day ${day} of ${last()}` : `Day ${day} of ${last()}. The start date is not set yet.`) + (S.started && !S.workday && day === S.today ? '. This is the next work day.' : '');
+  $('ttl').textContent = (now ? 'Today: ' : '') + (bs.length ? `${pl(load(day), 'panel')}, ${pl(bs.length, 'stop')}` : 'No work on this day'); $('sub').textContent = (S.start ? `${long(day)}, day ${day} of ${last()}` : `Day ${day} of ${last()}`) + (S.started && !S.workday && day === S.today ? '. This is the next work day.' : '');
   $('act').innerHTML = `${bs.length ? '<button class="go" id="pbtn">Print sheet</button>' : ''}${canNext && !fin ? `<button id="nbtn">${showNext ? 'Hide next rooms' : 'Finished early? Next rooms'}</button>` : ''}`;
   const open = S.open.filter(b => !isDone(b));
   $('lead').innerHTML = `${open.length ? `<div class="open"><h2>Not marked as finished on an earlier day</h2><p style="margin:6px 0 10px">Is this work finished?</p>${route(open).map(b => `<div class="row"><b>Bay ${b}</b><span>${B[b].r.join(', ')}<small>${fmt(A()[b])}, ${B[b].q} panels</small></span><span class="act"><button class="go" data-done="${b}">Finished</button><button data-carry="${b}">Not finished</button></span></div>`).join('')}</div>` : ''}
@@ -183,19 +184,19 @@ const clock = t => new Date(t).toLocaleString('en-US', { month: 'short', day: 'n
 function inovues() {
   const L = last(), dn = bays.filter(isDone).reduce((s, b) => s + B[b].q, 0), mx = Math.max(...S.caps, ...Array.from({ length: L }, (_, i) => load(i + 1))), w = on(0), open = S.open.filter(b => !isDone(b)), undo = S.log.find(x => x.kind === 'plan' && !x.undone); $('lead').innerHTML = '';
   $('ttl').textContent = S.start ? `Finish on ${fmt(L, { month: 'long', day: 'numeric' })}` : `${L} work days`; $('sub').textContent = `${long(day)}: ${load(day)} of ${cap(day)} panels`; $('act').innerHTML = undo ? `<button id="undo" data-rev="${undo.revision}">Undo last change</button>` : '';
-  $('cols').innerHTML = `<div>${S.start ? '' : '<div class="open"><h2>Set the start date</h2><p style="margin-top:6px">The hospital can block rooms by date after you set it.</p></div>'}<div class="big"><div><b>${dn}</b>of ${S.total.toLocaleString('en-US')} panels finished</div><div><b>${L}</b>work days</div><div><b>${S.blocks.filter(x => x.from || x.dates.some(d => d >= S.date)).length}</b>rooms blocked now or later</div></div>
+  $('cols').innerHTML = `<div>${S.start ? '' : '<div class="note" style="margin:0 0 24px"><b>No start date yet.</b> The plan counts days: Day 1, Day 2. When you set the date, the blocked days change to real dates.</div>'}<div class="big"><div><b>${dn}</b>of ${S.total.toLocaleString('en-US')} panels finished</div><div><b>${L}</b>work days</div><div><b>${S.blocks.filter(x => x.from || x.dates.some(d => d >= S.date)).length}</b>rooms blocked now or later</div></div>
   ${open.length ? `<div class="open"><b>Not marked as finished on an earlier day</b>${open.map(b => `<div class="row"><b>Bay ${b}</b><span>${B[b].r.join(', ')}<small>${fmt(A()[b])}</small></span><span class="act"><button class="go" data-done="${b}">Finished</button><button data-carry="${b}">Not finished</button></span></div>`).join('')}</div>` : ''}
   ${w.length ? `<div class="note" style="margin:0 0 24px"><b>Waiting for access: ${pl(w.reduce((s, b) => s + B[b].q, 0), 'panel')}</b><br>${w.map(b => B[b].r.join(', ')).join('; ')}</div>` : ''}
   <h2>All days</h2><div style="margin-top:12px">${Array.from({ length: L }, (_, i) => i + 1).map(n => `<button class="pl ${isToday(n) ? 't' : ''}" data-day="${n}"><b>${fmt(n)}</b><span class="bar"><i style="width:${load(n) / mx * 100}%"></i></span><span class="r">${load(n)} of ${cap(n)}</span><small>${esc(dayRooms(n).join(', ') || 'No work')}</small></button>`).join('')}</div></div>
   <div><h2>Panel limit per day</h2><div class="caps">${S.caps.map((c, i) => `<div><label for="cap${i}">${i < 4 ? 'Week ' + (i + 1) : 'Week 5+'}</label><input id="cap${i}" type="number" inputmode="numeric" min="25" max="200" value="${c}"></div>`).join('')}</div><div class="act" style="margin-top:10px"><button id="limits">Apply limits</button><button id="tighten">Make the plan shorter</button></div>
-  <h2 style="margin-top:28px">Start date</h2><label for="start" class="mut" style="font-size:14px;display:block;margin-top:6px">${dn ? 'Fixed, because work is finished already.' : 'Day 1. Weekends are not work days.'}</label><div class="act" style="margin-top:6px"><input id="start" type="date" value="${S.start || ''}" ${dn ? 'disabled' : ''}>${dn ? '' : '<button id="setstart">Set</button>'}</div>
-  <h2 style="margin-top:28px">Days off</h2><div class="act" style="margin-top:8px"><input id="offdate" type="date" aria-label="Day off" min="${S.date}"><button id="addoff">Add</button></div>${S.off.map(d => `<div class="row" style="grid-template-columns:minmax(0,1fr) auto"><span>${fd(d, LONG)}</span>${d >= S.date ? `<button data-onday="${d}">Remove</button>` : ''}</div>`).join('')}
-  <h2 style="margin-top:28px">Private links</h2><div class="links">${['hospital', 'installer'].map(r => `<div><b>${r === 'hospital' ? 'Hospital' : 'Installer'}</b><button data-copy="${r}">Copy</button><button data-newkey="${r}">New link</button><code>${location.origin}/${r}/${S.keys?.[r] || ''}</code></div>`).join('')}</div>
+  <h2 style="margin-top:28px">Start date</h2><label for="start" class="mut" style="font-size:14px;display:block;margin-top:6px">${dn ? 'Fixed, because work is finished already.' : 'Day 1. Weekends are not work days.'}</label><div class="act" style="margin-top:6px"><input id="start" type="date" value="${S.start || ''}" ${dn ? 'disabled' : ''}>${dn ? '' : `<button id="setstart">Set</button>${S.start ? '<button id="nostart">Remove date</button>' : ''}`}</div>
+  ${S.start ? '' : '<!--'}<h2 style="margin-top:28px">Days off</h2><div class="act" style="margin-top:8px"><input id="offdate" type="date" aria-label="Day off" min="${S.date}"><button id="addoff">Add</button></div>${S.off.map(d => `<div class="row" style="grid-template-columns:minmax(0,1fr) auto"><span>${fd(d, LONG)}</span>${d >= S.date ? `<button data-onday="${d}">Remove</button>` : ''}</div>`).join('')}${S.start ? '' : '-->'}
+  <h2 style="margin-top:28px">Private links</h2><div class="links">${['hospital', 'installer'].map(r => `<div><b>${r === 'hospital' ? 'Hospital' : 'Installer'}</b><button data-copy="${r}">Copy</button><button data-newkey="${r}">New link</button><code>${location.origin}/${r}/${S.keys?.[r] || ''}</code></div>`).join('')}${S.showcase ? `<div><b>Showcase, all screens</b><a href="/showcase/${S.showcase}" target="_blank" rel="noopener" style="color:var(--tealt);font-weight:700">Open</a><code>${location.origin}/showcase/${S.showcase}</code></div>` : ''}</div>
   <h2 style="margin-top:28px">Backups</h2>${backup()}<h2 style="margin-top:28px">History</h2><div style="margin-top:12px">${S.log.map(x => `<div class="log" ${x.undone ? 'style="opacity:.55"' : ''}>${esc(x.note)}${x.undone ? ' (undone)' : ''}<small>${clock(x.at)}, version ${x.revision}${x.moves.length ? '<br>' + x.moves.slice(0, 12).map(m => `${B[m.bay].r.join(', ')}: ${when(m.from)} to ${when(m.to)}`).join('<br>') + (x.moves.length > 12 ? `<br>and ${x.moves.length - 12} more` : '') : '. No rooms moved'}</small>${x.revision < S.revision ? `<button data-back="${x.revision}" style="min-height:36px;padding:4px 10px;font-size:14px;margin-top:6px">Go back to this version</button>` : ''}</div>`).join('') || '<p class="mut">No changes yet.</p>'}</div></div>`;
 }
 function backup() {
   const b = S.backup || {}, old = !b.last || Date.now() - new Date(b.last.at) > 26 * 36e5, bad = !b.on || old;
-  return `<p style="margin-top:8px${bad ? ';color:var(--red);font-weight:700' : ''}">${!b.on ? 'Automatic backups are not set up.' : !b.last ? 'No backup yet. The first one comes in a few minutes.' : `Last backup: ${clock(b.last.at)}, version ${b.last.revision}.${old ? ' This is too old.' : ''}`}${b.error ? ' The last try failed. The app tries again every 5 minutes.' : ''}</p><p class="mut" style="font-size:14px">Every day, and 30 minutes after a change.</p><div class="act" style="margin-top:10px">${b.on ? '<button id="backup">Back up now</button>' : ''}<button id="export">Download a copy</button></div>`;
+  return `<p style="margin-top:8px${bad ? ';color:var(--red);font-weight:700' : ''}">${!b.on ? 'Automatic backups are not set up.' : !b.last ? 'No backup yet. The first one comes in a few minutes.' : `Last backup: ${clock(b.last.at)}, version ${b.last.revision}.${old ? ' This is too old.' : ''}`}${b.error ? ' The last try failed. The app tries again every 5 minutes.' : ''}</p>${b.on ? '<p class="mut" style="font-size:14px">Every day, and 30 minutes after a change.</p>' : ''}<div class="act" style="margin-top:10px">${b.on ? '<button id="backup">Back up now</button>' : ''}<button id="export">Download a copy</button></div>`;
 }
 function paper() {
   const bs = route(on(day)), t = sum(bs), u = types.filter(k => t[k]), P = $('paper'); P.classList.toggle('many', bs.length > 5);
@@ -208,7 +209,7 @@ function paper() {
 
 // ---------- block a room
 let ask = 0;
-function openBlock(room, d) { if (!S.start) return toast('The start date is not set yet.'); const n = Math.max(d, S.today); D = { room, base: n, dates: [S.dates[n - 1]], from: null, pick: 0, opts: null }; drawDlg(); if (!$('dlg').open) $('dlg').showModal(); load3() }
+function openBlock(room, d) { const n = Math.max(d, S.today); D = { room, base: n, dates: [S.dates[n - 1]], from: null, pick: 0, opts: null }; drawDlg(); if (!$('dlg').open) $('dlg').showModal(); load3() }
 async function load3() {
   const my = ++ask; D.opts = null; D.err = ''; D.pick = 0; drawDlg(); if (!D.dates.length && !D.from) { D.opts = []; return drawDlg() }
   try { const o = await api('/api/options', { room: D.room, dates: D.dates, from: D.from }); if (my !== ask || !D) return; D.opts = o } catch (e) { if (my !== ask || !D) return; D.opts = []; D.err = e.net ? 'No connection. A room can be blocked only with a connection.' : e.message } drawDlg();
@@ -255,9 +256,11 @@ document.addEventListener('click', async e => {
     case 'zoom': whole = !whole; return render(); case 'pbtn': print = true; render(); return scrollTo(0, 0); case 'pgo': return window.print(); case 'pback': print = false; return render();
     case 'nbtn': showNext = !showNext; return render(); case 'undo': return act('undo', { revision: +d.rev }, 'The last change is undone.');
     case 'limits': return act('limits', { caps: [0, 1, 2, 3, 4].map(i => $('cap' + i).value) }, 'The limits are saved.'); case 'tighten': return act('tighten', {}, s => 'The plan is shorter now.');
+    case 'nostart': return act('start', { date: null }, 'The plan counts days now.');
     case 'setstart': return $('start').value ? act('start', { date: $('start').value }, 'The start date is saved.') : toast('Select a date.'); case 'addoff': return $('offdate').value ? act('dayoff', { date: $('offdate').value, off: true }, 'The day off is saved.') : toast('Select a date.');
     case 'backup': t.disabled = true; try { take(await api('/api/backup', {}, 60000)); render(); toast('The backup is saved.') } catch (x) { toast(x.message, 1); render() } return;
     case 'export': try { const j = await api('/api/export', undefined, 30000), a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(j, null, 1)], { type: 'application/json' })); a.download = `woodhull-plan-${S.date}-v${S.revision}.json`; a.click() } catch (x) { toast(x.message, 1) } return;
+    case 'dreset': day = null; showNext = false; return act('reset', {}, 'The test copy started again.');
     case 'dnext': case 'dprev': { const x = dt(S.date); do x.setDate(x.getDate() + (t.id === 'dnext' ? 1 : -1)); while (x.getDay() % 6 === 0); const p = n => String(n).padStart(2, '0'); day = null; showNext = false; return act('pretend', { date: `${x.getFullYear()}-${p(x.getMonth() + 1)}-${p(x.getDate())}` }, 'Test date changed.') }
   }
 });
@@ -267,8 +270,9 @@ $('dlg').addEventListener('close', () => { D = null });
 let rw = innerWidth; addEventListener('resize', () => { if (innerWidth !== rw) { rw = innerWidth; if (S && F && !print) render() } });
 const editing = () => /^(cap\d|start|offdate)$/.test(document.activeElement?.id || '');
 const tick = () => { if (!$('dlg').open && !editing()) refresh() };
-const timer = setInterval(tick, 15000); addEventListener('online', refresh); addEventListener('offline', () => live(false)); addEventListener('focus', tick); document.addEventListener('visibilitychange', tick);
+const timer = setInterval(tick, framed ? 3000 : 15000); addEventListener('online', refresh); addEventListener('offline', () => live(false)); addEventListener('focus', tick); document.addEventListener('visibilitychange', tick);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 document.title = { hospital: 'Hospital', installer: 'Installer', inovues: 'INOVUES' }[view] + ', Woodhull 5th floor';
+if (location.hash === '#print') print = true;
 if (S && F) { setup(); render() } refresh();
 }

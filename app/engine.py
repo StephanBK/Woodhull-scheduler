@@ -30,19 +30,25 @@ class PlanError(Exception):
 
 
 # ---------------------------------------------------------------- calendar
+# Without a start date the app counts days: Day 1, Day 2 ... Inside, these days are
+# dates in the year 2000, so that every rule works the same with and without a date.
+NO_DATE = "2000-01-03"
+NOT_STARTED = date(1999, 12, 31)
+
+
 class Calendar:
     """Turns day numbers into dates. Monday to Friday, without the days off."""
 
     def __init__(self, start: str | None, off=()):
-        self.start = date.fromisoformat(start) if start else None
-        self.off = {date.fromisoformat(d) for d in off}
+        self.start = date.fromisoformat(start or NO_DATE)
+        self.off = {date.fromisoformat(d) for d in off} if start else set()
         self._days: list[date] = []
 
     def works(self, d: date) -> bool:
         return d.weekday() < 5 and d not in self.off
 
     def date_of(self, n: int) -> date | None:
-        if not self.start or n < 1:
+        if n < 1:
             return None
         while len(self._days) < n:
             d = self._days[-1] + timedelta(days=1) if self._days else self.start
@@ -53,8 +59,6 @@ class Calendar:
 
     def day_of(self, d: date) -> int:
         """Number of the first install day on or after this date."""
-        if not self.start:
-            return 1
         n = 1
         while self.date_of(n) < d:
             n += 1
@@ -76,7 +80,7 @@ class Plan:
         self.cal = Calendar(state["start"], state["off"])
         self.today = self.cal.day_of(now)
         # Before the start date, day 1 can still change like every other day.
-        self.started = bool(self.cal.start) and now >= self.cal.date_of(1)
+        self.started = now >= self.cal.date_of(1)
         self.open_from = self.today + 1 if self.started else self.today
         self._bad: dict[tuple, bool] = {}
 

@@ -23,8 +23,8 @@ from sqlalchemy.exc import IntegrityError
 
 from app import backup
 from app.db import engine as db
-from app.engine import (BAYS, ROOM_BAYS, ROOMS, TOTAL, Plan, PlanError, check,
-                        moves, new_state, panels)
+from app.engine import (BAYS, NOT_STARTED, ROOM_BAYS, ROOMS, TOTAL, Calendar, Plan, PlanError,
+                        check, moves, new_state, panels)
 
 SITE = ZoneInfo("America/New_York")
 TEST_COPY = os.environ.get("TEST_COPY") == "1"
@@ -40,10 +40,43 @@ def utc() -> str:
 
 
 def site_day(state: dict) -> date:
-    """Today's date at the hospital. The test copy can pretend another date."""
+    """Today in the plan. The test copy can pretend another day."""
     if TEST_COPY and state.get("pretend"):
         return date.fromisoformat(state["pretend"])
+    return real_day() if state["start"] else NOT_STARTED
+
+
+def real_day() -> date:
     return datetime.now(SITE).date()
+
+
+def move_calendar(s: dict, start: str | None) -> None:
+    """
+    Set, change or remove the start date.
+    Day numbers become dates when the first date is set, and the other way round.
+    A block with a real date keeps its date when the start date moves.
+    """
+    old, new = Calendar(s["start"], s["off"]), Calendar(start, s["off"])
+    if bool(s["start"]) != bool(start):
+        def turn(d):
+            return new.date_of(old.day_of(date.fromisoformat(d))).isoformat()
+        first = old.date_of(1).isoformat()
+        for x in s["blocks"]:
+            x["dates"] = sorted({turn(d) for d in x["dates"] if d >= first and old.works(date.fromisoformat(d))})
+            x["from"] = turn(x["from"]) if x["from"] else None
+        s["blocks"] = [x for x in s["blocks"] if x["dates"] or x["from"]]
+    if s.get("pretend"):
+        p = date.fromisoformat(s["pretend"])
+        s["pretend"] = (new.date_of(old.day_of(p)) if p >= old.date_of(1) else new.date_of(1) - timedelta(days=1)).isoformat()
+    s["start"] = start
+
+
+def test_state() -> dict:
+    """Sample data for the test copy: day 3, the first two days are finished."""
+    s = new_state()
+    s["pretend"] = Calendar(None).date_of(3).isoformat()
+    s["done"] = {b: {"day": d, "at": utc(), "by": "installer"} for b, d in s["plan"].items() if d < 3}
+    return s
 
 
 # ---------------------------------------------------------------- start
@@ -52,11 +85,7 @@ def init() -> None:
         empty = c.execute(text("SELECT COUNT(*) FROM plan_state")).scalar() == 0
     if empty and backup.on():
         backup.restore_newest()
-    first = new_state()
-    if TEST_COPY:
-        first.update(start="2027-01-11", pretend="2027-01-13")
-        first["done"] = {b: {"day": d, "at": utc(), "by": "installer"}
-                         for b, d in first["plan"].items() if d < 3}
+    first = test_state() if TEST_COPY else new_state()
     check(first, site_day(first))
     s = json.dumps(first)
     with db().begin() as c:
@@ -66,7 +95,7 @@ def init() -> None:
             "INSERT INTO plan_change(revision, at, role, op, kind, note, moves, state) "
             "SELECT 1, :t, 'inovues', 'start', 'first', 'First plan', '[]', :s "
             "WHERE NOT EXISTS (SELECT 1 FROM plan_change)"), {"s": s, "t": utc()})
-        for r in ROLES:
+        for r in ROLES + (("showcase",) if TEST_COPY else ()):
             c.execute(text("INSERT INTO access_key(role, key, created_at) VALUES (:r, :k, :t) "
                            "ON CONFLICT DO NOTHING"),
                       {"r": r, "k": secrets.token_urlsafe(18), "t": utc()})
@@ -105,14 +134,13 @@ def room_name(r: str) -> str:
 
 def nice(d: str) -> str:
     x = date.fromisoformat(d)
+    if x.year < 2010:
+        return f"Day {Calendar(None).day_of(x)}"
     return x.strftime("%a, %b ") + str(x.day)
 
 
 # ---------------------------------------------------------------- changes
 def _dates(state, now, dates, open_from):
-    cal = Plan(state, now).cal
-    if not cal.start:
-        raise PlanError("Set the start date first. Then rooms can be blocked by date.")
     try:
         got = sorted({date.fromisoformat(d) for d in dates or []})
         frm = date.fromisoformat(open_from) if open_from else None
@@ -284,21 +312,30 @@ def op_limits(s, now, role, a):
 
 
 def op_start(s, now, role, a):
-    try:
-        d = date.fromisoformat(a.get("date"))
-    except (TypeError, ValueError):
-        raise PlanError("This date is not valid.")
     if s["done"]:
         raise PlanError("The start date cannot change, because work is finished already. Use days off instead.")
-    if d.weekday() > 4:
-        raise PlanError("The start date must be a weekday.")
-    if abs((d - now).days) > 730:
-        raise PlanError("This date is too far away.")
-    s["start"] = d.isoformat()
-    p = Plan(s, now)
+    if a.get("date") is None:
+        if not s["start"]:
+            return None
+        move_calendar(s, None)
+        note = "Start date removed. The plan counts days again"
+    else:
+        try:
+            d = date.fromisoformat(a["date"])
+        except (TypeError, ValueError):
+            raise PlanError("This date is not valid.")
+        if d.weekday() > 4:
+            raise PlanError("The start date must be a weekday.")
+        if abs((d - real_day()).days) > 730:
+            raise PlanError("This date is too far away.")
+        if d.isoformat() == s["start"]:
+            return None
+        move_calendar(s, d.isoformat())
+        note = f"Start date set to {nice(s['start'])}, {d.year}"
+    p = Plan(s, site_day(s))
     p.repair()
     s["plan"] = p.a
-    return s, "plan", f"Start date set to {nice(s['start'])}, {d.year}"
+    return s, "plan", note
 
 
 def op_dayoff(s, now, role, a):
@@ -306,6 +343,8 @@ def op_dayoff(s, now, role, a):
         d = date.fromisoformat(a.get("date"))
     except (TypeError, ValueError):
         raise PlanError("This date is not valid.")
+    if not s["start"]:
+        raise PlanError("Set the start date first.")
     if d < now or d > now + timedelta(days=730):
         raise PlanError("Select a date from today on.")
     iso, on = d.isoformat(), bool(a.get("off"))
@@ -349,7 +388,15 @@ def op_pretend(s, now, role, a):
     return s, "test", f"Test date set to {nice(s['pretend'])}"
 
 
-OPS = {"block": (op_block, ROLES), "release": (op_release, ("hospital", "inovues")),
+def op_reset(s, now, role, a):
+    if not TEST_COPY:
+        raise PlanError("This is possible only in the test copy.")
+    n = test_state()
+    n["next_id"] = s["next_id"]
+    return n, "reset", "Test copy started again"
+
+
+OPS = {"reset": (op_reset, ROLES), "block": (op_block, ROLES), "release": (op_release, ("hospital", "inovues")),
        "done": (op_done, ("installer", "inovues")), "undone": (op_undone, ("installer", "inovues")),
        "carry": (op_carry, ("installer", "inovues")), "pull": (op_pull, ("installer", "inovues")),
        "putback": (op_putback, ("installer", "inovues")), "limits": (op_limits, ("inovues",)),
@@ -360,19 +407,22 @@ OPS = {"block": (op_block, ROLES), "release": (op_release, ("hospital", "inovues
 def _back(c, s, target_state, now):
     """An earlier plan, but finished work stays finished."""
     n = json.loads(target_state)
-    for k in ("done", "pretend"):
-        if k in s:
-            n[k] = s[k]
+    if s["done"] and n["start"] != s["start"]:       # the date is fixed since the first finished work
+        move_calendar(n, s["start"])
+    n["done"] = s["done"]
+    if "pretend" in s:                               # stay on the same day number
+        t = {"start": s["start"], "off": s["off"], "blocks": [], "pretend": s["pretend"]}
+        move_calendar(t, n["start"])
+        n["pretend"] = t["pretend"]
     n["next_id"] = max(n["next_id"], s["next_id"])
     for b in s["done"]:
         n["plan"][b] = s["plan"][b]
         if b in s["pulled"]:
             n["pulled"][b] = s["pulled"][b]
     if s["done"]:
-        n["start"] = s["start"]
         past = [d for d in s["off"] if d < now.isoformat()]
         n["off"] = sorted(set(past) | {d for d in n["off"] if d >= now.isoformat()})
-    p = Plan(n, now)
+    p = Plan(n, site_day(n))
     for b in p.a:                                    # nothing goes back to a day that is over
         if b not in n["done"] and 0 < p.a[b] < p.today and s["plan"][b] >= p.today:
             p.a[b] = 0
@@ -432,6 +482,9 @@ def change(role: str, op: str, args: dict, request_id: str) -> int:
                     "VALUES (:v, :t, :r, :o, :k, :n, :m, :s, :q)"),
                     {"v": rev + 1, "t": utc(), "r": role, "o": op, "k": kind, "n": note,
                      "m": json.dumps(moves(old["plan"], n["plan"])), "s": js, "q": request_id})
+                if kind == "reset":
+                    c.execute(text("UPDATE plan_change SET undone_by = :n WHERE revision < :n "
+                                   "AND undone_by IS NULL"), {"n": rev + 1})
                 if undone:
                     c.execute(text("UPDATE plan_change SET undone_by = :n WHERE revision = :r"),
                               {"n": rev + 1, "r": undone})
@@ -457,8 +510,8 @@ def view(role: str) -> dict:
     last = p.last()
     n = last + 45
     out = {"revision": rev, "role": role, "test": TEST_COPY, "date": now.isoformat(),
-           "today": p.today, "started": p.started, "workday": p.cal.works(now) if p.cal.start else True,
-           "start": s["start"], "dates": [p.cal.date_of(i).isoformat() for i in range(1, n)] if s["start"] else [],
+           "today": p.today, "started": p.started, "workday": p.cal.works(now),
+           "start": s["start"], "dates": [p.cal.date_of(i).isoformat() for i in range(1, n)],
            "plan": s["plan"], "caps": s["caps"], "off": s["off"], "blocks": s["blocks"],
            "done": {b: v["day"] for b, v in s["done"].items()}, "pulled": s["pulled"], "total": TOTAL,
            "open": [b for b, d in s["plan"].items() if 0 < d < p.today and b not in s["done"]],
@@ -468,7 +521,10 @@ def view(role: str) -> dict:
                 "kind": r[5], "undone": bool(r[6])} for r in rows if r[5] != "done"]
         out["log"] = log[:60]
     if role == "inovues":
-        out["keys"] = keys()
+        k = keys()
+        out["keys"] = {r: k[r] for r in ROLES}
+        if TEST_COPY:
+            out["showcase"] = k.get("showcase")
         out["backup"] = {"on": backup.on(), "last": backup.last(), "error": backup.last_error}
     return out
 

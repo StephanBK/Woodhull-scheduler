@@ -6,8 +6,20 @@ import pytest
 from sqlalchemy import create_engine, text
 
 
+def dated(store):
+    import json
+
+    from app.db import engine
+    _, st = store.read()
+    store.move_calendar(st, "2027-01-11")
+    assert st["pretend"] == "2027-01-13"
+    with engine().begin() as c:
+        for t in ("plan_state", "plan_change"):
+            c.execute(text(f"UPDATE {t} SET state = :s"), {"s": json.dumps(st)})
+
+
 @pytest.fixture
-def client(tmp_path, monkeypatch):
+def client(tmp_path, monkeypatch, request):
     base = os.environ.get("TEST_PG_URL")
     if base:
         name = "t_" + uuid.uuid4().hex[:12]
@@ -27,6 +39,8 @@ def client(tmp_path, monkeypatch):
     from app.main import app as web
     with TestClient(web, raise_server_exceptions=False) as c:
         c.k = app.store.keys()
+        if "days" not in request.keywords:              # most tests use real dates: today is day 3
+            dated(app.store)
         yield c
     app.db._engine.dispose()
     app.db._engine = None
